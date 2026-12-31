@@ -2,7 +2,7 @@
 
 The Northeast generated **$7.74 million** in sales across 2,357 orders. The West had the highest average order at **$3,626.15**. The difference comes down to order volume. The Northeast handled 723 more orders than the West.
 
-[Download the three PDF files as a ZIP](https://github.com/000/retail-sql-analysis/releases/download/v1.0.0/Retail-SQL-Analysis.zip)
+[Download the three PDF files as a ZIP](https://github.com/000/retail-sql-analysis/releases/download/v1.0.1/Retail-SQL-Analysis.zip)
 
 | Document | Contents |
 | --- | --- |
@@ -14,6 +14,7 @@ The Northeast generated **$7.74 million** in sales across 2,357 orders. The West
 
 - **Product performance.** Standard paper led sales at $9.67 million. The database has no product costs, so it cannot establish which paper earned the most profit.
 - **Attribution.** Direct accounted for 58.39% of web events. To estimate sales by channel, Q09 assigns each order to the most recent event on the same account at or before the purchase. An account-only join would count sales repeatedly.
+- **Average sales by account (Q13, page 6).** Sorting by average sale from lowest to highest puts Nike first at $390.25. The first 20 rows cover eight accounts because the query keeps one row per order.
 - **Order frequency.** Q15 counts all calendar days, including 66 with no orders. The highest seven-day average was 18.57 orders per day for the week ending December 23, 2016.
 
 ## Reproduce the analysis
@@ -141,20 +142,18 @@ SELECT name, standard, gloss, poster, units FROM by_region
 ORDER BY sales_usd DESC, id LIMIT 1;
 
 -- Q13
--- Compute means across orders, then keep one row per account.
-WITH means AS (
-  SELECT r.name AS region, s.name AS rep, a.name AS account, a.id,
-         AVG(o.total_amt_usd) OVER (PARTITION BY r.id) AS region_avg,
-         AVG(o.total_amt_usd) OVER (PARTITION BY r.id, s.id) AS rep_avg,
-         AVG(o.total_amt_usd) OVER (PARTITION BY a.id) AS account_avg
-  FROM orders o JOIN accounts a ON a.id = o.account_id
-  JOIN sales_reps s ON s.id = a.sales_rep_id
-  JOIN region r ON r.id = s.region_id
-)
-SELECT region, rep, account, ROUND(region_avg, 2) AS region_usd,
-       ROUND(rep_avg, 2) AS rep_usd, ROUND(account_avg, 2) AS account_usd
-FROM (SELECT DISTINCT * FROM means) m
-ORDER BY account_avg DESC, id
+-- Keep each order and average all orders for its region and account.
+SELECT o.id AS order_id,
+       r.name AS region_name,
+       s.name AS sales_person,
+       a.name AS account_name,
+       ROUND(AVG(o.total_amt_usd) OVER (PARTITION BY r.name, a.name), 2)
+           AS avg_sales_usd
+FROM orders o
+JOIN accounts a ON a.id = o.account_id
+JOIN sales_reps s ON s.id = a.sales_rep_id
+JOIN region r ON r.id = s.region_id
+ORDER BY avg_sales_usd, o.id
 LIMIT 20;
 
 -- Q14
